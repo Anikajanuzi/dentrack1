@@ -43,12 +43,13 @@ export async function GET() {
       await sql`select 1`;
       checks.push({ name: "database connection", ok: true });
 
-      const [t] = await sql<{ labs: string | null; profiles: string | null; users: string | null; fn: string | null; tour: string | null }[]>`
+      const [t] = await sql<{ labs: string | null; profiles: string | null; users: string | null; fn: string | null; tour: string | null; portal: string | null }[]>`
         select to_regclass('public.laboratories')::text as labs,
                to_regclass('public.profiles')::text as profiles,
                to_regclass('auth.users')::text as users,
                to_regprocedure('public.money_as_text(jsonb)')::text as fn,
-               to_regclass('public.tutorial_progress')::text as tour`;
+               to_regclass('public.tutorial_progress')::text as tour,
+               to_regclass('public.dentist_accounts')::text as portal`;
       const missing = [!t.users && "auth.users (is this a Supabase database?)", !t.labs && "public.laboratories", !t.profiles && "public.profiles", !t.fn && "migration 0007 (money_as_text)"].filter(Boolean);
       checks.push({
         name: "database tables (migrations)",
@@ -60,6 +61,13 @@ export async function GET() {
         name: "tutorial progress (migration 0008)",
         ok: true,
         detail: t.tour ? "Applied." : "Not applied yet. Tour progress is kept in each browser until you run supabase/migrations/20261021000008_tutorial_progress.sql.",
+      });
+
+      // Optional: without it the dentist portal, requests and dentist messages are hidden; everything else works.
+      checks.push({
+        name: "dentist portal (migration 0009)",
+        ok: true,
+        detail: t.portal ? "Applied." : "Not applied yet. Run supabase/migrations/20261205000009_dentist_portal.sql to enable the dentist portal and case messages.",
       });
 
       // The app runs each request as the `authenticated` role so Row Level Security applies.

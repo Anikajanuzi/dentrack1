@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { withLab } from "@/lib/auth/context";
+import { portalAvailable } from "@/lib/data/portal";
 
 export interface CaseListRow {
   id: string;
@@ -86,6 +87,7 @@ export async function listCases(f: CaseFilters) {
       options,
       isAdmin: ctx.isAdmin,
       myTechnicianId: ctx.technicianId,
+      pendingRequests: await pendingRequestCount(tx, ctx.lab.id),
     };
   });
 }
@@ -113,10 +115,26 @@ export async function caseFormOptions(tx: Tx, labId: string, isAdmin: boolean) {
   return { clinics, dentists, categories, services, technicians, trays, patients, stages };
 }
 
-export async function getNewCaseOptions() {
+export async function getNewCaseOptions(requestId?: string) {
   return withLab(async (tx, ctx) => {
+    // Accepting a dentist's request: the form starts from what the dentist sent.
+    let request: CaseRequestRow | null = null;
+    if (requestId && /^[0-9a-f-]{36}$/i.test(requestId) && (await portalAvailable(tx))) {
+      const [r] = await tx<CaseRequestRow[]>`
+        select r.id, r.patient_reference, r.category_id, null::text as category, r.work_description, r.units, r.tooth_numbers, r.shade,
+               r.requested_due_date, r.instructions, r.status, r.decision_note, r.created_at::text as created_at, r.decided_at::text as decided_at,
+               r.dentist_id, d.full_name as dentist, r.clinic_id, cl.name as clinic, r.case_id, null::text as case_reference
+        from case_requests r join dentists d on d.id = r.dentist_id join clinics cl on cl.id = r.clinic_id
+        where r.id = ${requestId} and r.laboratory_id = ${ctx.lab.id} and r.status = 'submitted'`;
+      request = r ?? null;
+    }
     const [{ today }] = await tx<{ today: string }[]>`select lab_today(${ctx.lab.id})::text as today`;
-    return { today, currency: ctx.lab.currency, isAdmin: ctx.isAdmin, myTechnicianId: ctx.technicianId, ...(await caseFormOptions(tx, ctx.lab.id, ctx.isAdmin)) };
+    // Open cases, for the "this may be a duplicate" warning (same patient, clinic and category).
+    const openCases = await tx<{ id: string; reference: string; patient_reference: string | null; clinic_id: string; category_id: string }[]>`
+      select c.id, c.reference, p.reference as patient_reference, c.clinic_id, c.category_id
+      from cases c left join patients p on p.id = c.patient_id
+      where c.laboratory_id = ${ctx.lab.id} and c.archived_at is null and c.lifecycle in ('active', 'completed')`;
+    return { today, currency: ctx.lab.currency, isAdmin: ctx.isAdmin, myTechnicianId: ctx.technicianId, openCases, request, ...(await caseFormOptions(tx, ctx.lab.id, ctx.isAdmin)) };
   });
 }
 
@@ -205,6 +223,23 @@ export async function getCase(id: string) {
       select l.id, l.action, l.summary, l.created_at, pr.full_name as actor
       from activity_logs l left join profiles pr on pr.id = l.actor_id where l.case_id = ${id} order by l.created_at desc limit 100`;
 
+    // Messages (migration 0009): shared with the dentist, or internal to the laboratory.
+    type CaseMessage = { id: string; body: string; created_at: string; author: string | null; author_id: string | null; author_side: "lab" | "dentist"; visibility: "shared" | "internal"; kind: "message" | "question" | "due_date_change" };
+    let messaging: { messages: CaseMessage[]; unread: number; dentistHasPortal: boolean } | null = null;
+    if (await portalAvailable(tx)) {
+      const messages = await tx<CaseMessage[]>`
+        select m.id, m.body, m.created_at, coalesce(pr.full_name, case when m.author_side = 'dentist' then ${c.dentist} end) as author,
+               m.author_id, m.author_side, m.visibility, m.kind
+        from case_messages m left join profiles pr on pr.id = m.author_id where m.case_id = ${id} order by m.created_at`;
+      const [{ unread }] = await tx<{ unread: number }[]>`
+        select count(*)::int as unread from case_messages m where m.case_id = ${id} and m.author_id is distinct from ${ctx.user.id}
+          and m.created_at > coalesce((select last_read_at from case_message_reads r where r.case_id = ${id} and r.user_id = ${ctx.user.id}), '-infinity')`;
+      const [{ portal }] = c.dentist_id
+        ? await tx<{ portal: boolean }[]>`select exists (select 1 from dentist_accounts where dentist_id = ${c.dentist_id} and is_active) as portal`
+        : [{ portal: false }];
+      messaging = { messages, unread, dentistHasPortal: portal };
+    }
+
     let costs = null;
     if (ctx.canManageCosts) {
       const [summary] = await tx<{
@@ -254,6 +289,7 @@ export async function getCase(id: string) {
       notes,
       files,
       activity,
+      messaging,
       costs,
       finance,
       options,
@@ -269,3 +305,33 @@ export async function getCase(id: string) {
 }
 
 export type CaseData = Awaited<ReturnType<typeof getCase>>;
+
+export interface CaseRequestRow {
+  id: string; patient_reference: string; category_id: string | null; category: string | null; work_description: string | null;
+  units: number; tooth_numbers: string | null; shade: string | null; requested_due_date: string | null; instructions: string | null;
+  status: "submitted" | "accepted" | "declined" | "withdrawn"; decision_note: string | null; created_at: string; decided_at: string | null;
+  dentist_id: string; dentist: string; clinic_id: string; clinic: string; case_id: string | null; case_reference: string | null;
+}
+
+/** Requests sent by dentists through the portal (empty until migration 0009 is applied). */
+export async function listCaseRequests() {
+  return withLab(async (tx, ctx) => {
+    if (!(await portalAvailable(tx))) return { rows: [] as CaseRequestRow[], isAdmin: ctx.isAdmin, available: false };
+    const rows = await tx<CaseRequestRow[]>`
+      select r.id, r.patient_reference, r.category_id, pc.name as category, r.work_description, r.units, r.tooth_numbers, r.shade,
+             r.requested_due_date, r.instructions, r.status, r.decision_note, r.created_at::text as created_at, r.decided_at::text as decided_at,
+             r.dentist_id, d.full_name as dentist, r.clinic_id, cl.name as clinic, r.case_id, c.reference as case_reference
+      from case_requests r
+      join dentists d on d.id = r.dentist_id join clinics cl on cl.id = r.clinic_id
+      left join prosthetic_categories pc on pc.id = r.category_id left join cases c on c.id = r.case_id
+      where r.laboratory_id = ${ctx.lab.id} and (r.status = 'submitted' or r.decided_at > now() - interval '30 days')
+      order by (r.status <> 'submitted'), r.created_at desc limit 200`;
+    return { rows, isAdmin: ctx.isAdmin, available: true };
+  });
+}
+
+export async function pendingRequestCount(tx: Tx, labId: string): Promise<number> {
+  if (!(await portalAvailable(tx))) return 0;
+  const [r] = await tx<{ n: number }[]>`select count(*)::int as n from case_requests where laboratory_id = ${labId} and status = 'submitted'`;
+  return r.n;
+}

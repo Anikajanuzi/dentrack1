@@ -63,3 +63,16 @@ export async function updatePatientAction(id: string, input: { full_name?: strin
     if (r.count === 0) throw Object.assign(new Error("Administrator permission required"), { code: "42501" });
   }, { message: "Patient saved" });
 }
+
+export async function inviteDentistAction(dentistId: string, email: string): Promise<ActionResult> {
+  if (!z.string().uuid().safeParse(dentistId).success) return { ok: false, error: "Dentist not found" };
+  const e = z.string().trim().email("Enter a valid email address").safeParse(email);
+  if (!e.success) return { ok: false, error: e.error.issues[0].message };
+  return run((tx) => tx`select invite_dentist(${dentistId}, ${e.data})`.then(() => undefined),
+    { message: "Invitation saved. The dentist signs up with this email to open the portal." });
+}
+
+export async function setDentistAccessAction(dentistId: string, active: boolean): Promise<ActionResult> {
+  if (!z.string().uuid().safeParse(dentistId).success) return { ok: false, error: "Dentist not found" };
+  return run((tx) => tx`select set_dentist_access(${dentistId}, ${active})`.then(() => undefined), { message: active ? "Portal access restored" : "Portal access removed" });
+}

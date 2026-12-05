@@ -7,7 +7,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { ArrowLeft, Mail, MapPin, Pencil, Phone, Plus, Trash2, Power } from "lucide-react";
 import type { getClinic } from "@/lib/data/directory";
-import { addDentistAction, removeDentistAction, setClinicActiveAction } from "@/lib/actions/directory";
+import { addDentistAction, inviteDentistAction, removeDentistAction, setClinicActiveAction, setDentistAccessAction } from "@/lib/actions/directory";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/input";
+import { Send } from "lucide-react";
 import { ClinicDialog } from "./directory-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/misc";
@@ -22,6 +25,8 @@ export function ClinicDetail({ d }: { d: Data }) {
   const router = useRouter();
   const [edit, setEdit] = React.useState(false);
   const [dentist, setDentist] = React.useState({ full_name: "", email: "" });
+  const [invite, setInvite] = React.useState<{ id: string; name: string; email: string } | null>(null);
+  const [remove, setRemove] = React.useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const cl = d.clinic;
   const outstanding = sum(d.invoices.filter((i) => i.payment_status !== "void").map((i) => i.outstanding));
@@ -102,9 +107,20 @@ export function ClinicDetail({ d }: { d: Data }) {
             <ul className="px-5 pt-3">
               {d.dentists.length === 0 && <li className="pb-2 text-[13px] text-muted">{t("No dentists recorded.")}</li>}
               {d.dentists.map((x) => (
-                <li key={x.id} className="flex items-center justify-between gap-2 border-b border-line py-2 text-[13px] last:border-0">
-                  <span><span className="font-medium">{x.full_name}</span>{x.email && <span className="ml-2 text-muted">{x.email}</span>}</span>
-                  {d.isAdmin && <button onClick={() => act(removeDentistAction(x.id))} className="rounded p-1 text-muted hover:text-danger" aria-label={t("Remove {0}", { 0: x.full_name })}><Trash2 className="size-3.5" /></button>}
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-[13px] last:border-0">
+                  <span className="min-w-0">
+                    <span className="font-medium">{x.full_name}</span>{x.email && <span className="ml-2 text-muted">{x.email}</span>}
+                    {x.portal === "active" && <Badge tone="ok" className="ml-2">{t("Uses the portal")}</Badge>}
+                    {x.portal === "invited" && <Badge tone="info" className="ml-2">{t("Invited")}</Badge>}
+                  </span>
+                  {d.isAdmin && (
+                    <span className="flex items-center gap-1">
+                      {d.portal && (x.portal
+                        ? <Button variant="ghost" size="sm" onClick={() => act(setDentistAccessAction(x.id, false))}>{t("Remove portal access")}</Button>
+                        : <Button variant="ghost" size="sm" onClick={() => setInvite({ id: x.id, name: x.full_name, email: x.email ?? "" })}><Send /> {t("Invite to portal")}</Button>)}
+                      <button onClick={() => setRemove({ id: x.id, name: x.full_name })} className="rounded p-1.5 text-muted hover:text-danger" aria-label={t("Remove {0}", { 0: x.full_name })}><Trash2 className="size-3.5" /></button>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -115,6 +131,27 @@ export function ClinicDetail({ d }: { d: Data }) {
                 <Button type="submit" variant="secondary" loading={busy}><Plus /> {t("Add")}</Button>
               </form>
             )}
+            <Dialog
+              open={!!invite}
+              onOpenChange={(v) => !v && setInvite(null)}
+              title={t("Invite {0} to the dentist portal", { 0: invite?.name ?? "" })}
+              description={t("The dentist can then send requests and follow their own cases. They never see prices, technicians, trays, internal notes or other dentists' work.")}
+              footer={<><Button variant="secondary" onClick={() => setInvite(null)}>{t("Cancel")}</Button><Button loading={busy} onClick={async () => { if (!invite) return; setBusy(true); const r = await inviteDentistAction(invite.id, invite.email); setBusy(false); if (r.ok) { toast.success(t(r.message ?? "Saved")); setInvite(null); router.refresh(); } else toast.error(r.error); }}><Send /> {t("Save invitation")}</Button></>}
+            >
+              <Field label="Dentist's email" htmlFor="invite-email" hint="They sign up at this address, or are linked straight away if they already have an account.">
+                <Input id="invite-email" type="email" value={invite?.email ?? ""} onChange={(e) => setInvite((v) => v && { ...v, email: e.target.value })} />
+              </Field>
+            </Dialog>
+            <Dialog
+              open={!!remove}
+              onOpenChange={(v) => !v && setRemove(null)}
+              size="sm"
+              title={t("Remove {0}?", { 0: remove?.name ?? "" })}
+              description={t("Their past cases stay, without a dentist name. Portal access ends.")}
+              footer={<><Button variant="secondary" onClick={() => setRemove(null)}>{t("Cancel")}</Button><Button variant="danger" onClick={async () => { if (!remove) return; await act(removeDentistAction(remove.id)); setRemove(null); }}>{t("Remove")}</Button></>}
+            >
+              <span />
+            </Dialog>
           </Card>
           {d.isAdmin && (
             <Card>

@@ -1,5 +1,6 @@
 import "server-only";
 import { notFound } from "next/navigation";
+import { portalAvailable } from "@/lib/data/portal";
 import { withLab } from "@/lib/auth/context";
 
 const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
@@ -31,8 +32,15 @@ export async function getClinic(id: string) {
     const [clinic] = await tx<{ id: string; name: string; email: string | null; phone: string | null; address: string | null; notes: string | null; is_active: boolean }[]>`
       select id, name, email, phone, address, notes, is_active from clinics where id = ${id} and laboratory_id = ${ctx.lab.id}`;
     if (!clinic) notFound();
-    const dentists = await tx<{ id: string; full_name: string; email: string | null; phone: string | null }[]>`
-      select id, full_name, email, phone from dentists where clinic_id = ${id} order by full_name`;
+    const portal = await portalAvailable(tx);
+    const dentists = portal
+      ? await tx<{ id: string; full_name: string; email: string | null; phone: string | null; portal: "active" | "invited" | null }[]>`
+          select d.id, d.full_name, d.email, d.phone,
+            case when exists (select 1 from dentist_accounts a where a.dentist_id = d.id and a.is_active) then 'active'
+                 when exists (select 1 from dentist_invitations i where i.dentist_id = d.id and i.accepted_at is null) then 'invited' end as portal
+          from dentists d where d.clinic_id = ${id} order by d.full_name`
+      : await tx<{ id: string; full_name: string; email: string | null; phone: string | null; portal: "active" | "invited" | null }[]>`
+          select id, full_name, email, phone, null::text as portal from dentists where clinic_id = ${id} order by full_name`;
     const cases = await tx<{ id: string; reference: string; lifecycle: string; due_date: string; category: string; patient: string | null; archived_at: string | null }[]>`
       select c.id, c.reference, c.lifecycle::text, c.due_date, cat.name as category, p.reference as patient, c.archived_at
       from cases c join prosthetic_categories cat on cat.id = c.category_id left join patients p on p.id = c.patient_id
@@ -48,7 +56,7 @@ export async function getClinic(id: string) {
                  (p.amount - coalesce((select sum(a.amount) from payment_allocations a where a.payment_id = p.id), 0))::text as unapplied
           from payments p where p.clinic_id = ${id} order by p.payment_date desc limit 50`
       : [];
-    return { clinic, dentists, cases, invoices, payments, isAdmin: ctx.isAdmin, currency: ctx.lab.currency };
+    return { clinic, dentists, cases, invoices, payments, isAdmin: ctx.isAdmin, currency: ctx.lab.currency, portal };
   });
 }
 
