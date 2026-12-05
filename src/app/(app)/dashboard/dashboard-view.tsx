@@ -130,6 +130,13 @@ export function DashboardView({ d, denied }: { d: Data; denied?: boolean }) {
         </motion.div>
       )}
 
+      {d.pendingRequests > 0 && (
+        <motion.div variants={rise}>
+          <Link href="/cases/requests" className="flex items-center gap-2 rounded-xl border border-info/30 bg-info-soft px-4 py-3 text-[14px] font-medium text-info hover:brightness-95">
+            <FolderPlus className="size-4" aria-hidden /> {t("{n} new requests from dentists are waiting", { n: d.pendingRequests })} →
+          </Link>
+        </motion.div>
+      )}
       {/* Key figures */}
       {d.setup && <motion.div variants={rise}><GettingStarted setup={d.setup} /></motion.div>}
       <motion.div variants={rise} data-tour="dashboard-stats" className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">

@@ -89,9 +89,18 @@ export function CaseForm({ o, presetTray }: { o: Options; presetTray?: string })
     resolver: zodResolver(caseSchema),
     defaultValues: {
       priority: "normal",
-      units: 1,
+      units: o.request?.units ?? 1,
       received_date: o.today,
-      due_date: addDays(o.today, 7),
+      due_date: o.request?.requested_due_date && o.request.requested_due_date >= o.today ? o.request.requested_due_date : addDays(o.today, 7),
+      ...(o.request ? {
+        clinic_id: o.request.clinic_id,
+        dentist_id: o.request.dentist_id,
+        patient_reference: o.request.patient_reference,
+        category_id: o.request.category_id ?? "",
+        tooth_numbers: o.request.tooth_numbers ?? "",
+        shade: o.request.shade ?? "",
+        notes: [o.request.work_description, o.request.instructions].filter(Boolean).join("\n\n"),
+      } : {}),
       tray_id: presetTray && o.trays.some((item) => item.id === presetTray) ? presetTray : "",
       technician_id: !o.isAdmin && o.myTechnicianId ? o.myTechnicianId : "",
     },
@@ -132,7 +141,7 @@ export function CaseForm({ o, presetTray }: { o: Options; presetTray?: string })
     if (submitted.current) return; // guard against double taps while the first request is in flight
     submitted.current = true;
     if (v.category_id) rememberCategory(v.category_id);
-    const r = await createCaseAction(v);
+    const r = await createCaseAction(v, o.request?.id);
     // On success the action redirects to the new case, so we only get here on an error.
     submitted.current = false;
     if (r && !r.ok) {
@@ -149,6 +158,16 @@ export function CaseForm({ o, presetTray }: { o: Options; presetTray?: string })
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      {o.request && (
+        <Card className="border-l-4 border-l-info p-4 text-[14px]">
+          <p className="font-semibold">{t("Request from {0}, {1}", { 0: o.request.dentist, 1: o.request.clinic })}</p>
+          <p className="mt-1 text-[13px] text-muted">
+            {t("Sent {0}", { 0: fmt.day(o.request.created_at.slice(0, 10), "d MMM") })}
+            {o.request.requested_due_date && <> · {t("Requested for {0}", { 0: fmt.day(o.request.requested_due_date, "EEE d MMM") })}</>}
+            {o.request.work_description && <> · {o.request.work_description}</>}
+          </p>
+        </Card>
+      )}
       <Card data-tour="case-form" className="grid gap-5 p-5 md:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Dental clinic" htmlFor="clinic_id" error={errors.clinic_id?.message} required>

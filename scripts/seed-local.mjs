@@ -2,6 +2,7 @@
 // Creates two sign-in accounts and a DEMO laboratory filled with fictional data:
 //   owner@demo.dentrack.test / demo-password   (administrator)
 //   tech@demo.dentrack.test  / demo-password   (technician, no financial access)
+//   dentist@demo.dentrack.test / demo-password (dentist portal: Dr. Mia Novak, only her own cases)
 // Usage: node --env-file=.env.local scripts/seed-local.mjs
 import postgres from "postgres";
 import bcrypt from "bcryptjs";
@@ -33,7 +34,24 @@ export async function seedDemo(sql) {
     insert into auth.users (email, encrypted_password, raw_user_meta_data)
     values ('tech@demo.dentrack.test', ${hash}, ${sql.json({ full_name: "Marco Rossi" })})
     on conflict (email) do nothing`;
+  await seedDemoDentist(sql, lab, hash);
   return lab;
+}
+
+/** Demo dentist-portal login for "Dr. Mia Novak" (needs migration 0009). Safe to run on every start. */
+export async function seedDemoDentist(sql, lab, hash) {
+  const [{ ok }] = await sql`select to_regclass('public.dentist_accounts') is not null as ok`;
+  if (!ok || !lab) return;
+  hash ??= await bcrypt.hash("demo-password", 10);
+  const [d] = await sql`select id from dentists where laboratory_id = ${lab} and full_name = 'Dr. Mia Novak' limit 1`;
+  if (!d) return;
+  const [u] = await sql`
+    insert into auth.users (email, encrypted_password, raw_user_meta_data)
+    values ('dentist@demo.dentrack.test', ${hash}, ${sql.json({ full_name: "Dr. Mia Novak" })})
+    on conflict (email) do update set email = excluded.email
+    returning id`;
+  await sql`insert into dentist_accounts (user_id, laboratory_id, dentist_id) values (${u.id}, ${lab}, ${d.id})
+            on conflict (user_id, dentist_id) do nothing`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -43,6 +61,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.log(`✓ Demo laboratory ${lab}`);
     console.log("  Admin:      owner@demo.dentrack.test / demo-password");
     console.log("  Technician: tech@demo.dentrack.test  / demo-password");
+    console.log("  Dentist:    dentist@demo.dentrack.test / demo-password");
   } finally {
     await sql.end();
   }

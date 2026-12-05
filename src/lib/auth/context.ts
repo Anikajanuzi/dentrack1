@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { asUser, type Tx } from "@/lib/db";
 import { getSessionUser, type SessionUser } from "./session";
 import { ensureProfile } from "./profile";
+import { hasDentistAccess } from "@/lib/data/portal";
 
 export type Role = "admin" | "technician";
 
@@ -56,7 +57,11 @@ export const getContext = cache(async (): Promise<AppContext> => {
     if (await ensureProfile(session)) data = await load();
     if (!data.profile) redirect("/login?error=profile");
   }
-  if (data.memberships.length === 0) redirect("/onboarding");
+  if (data.memberships.length === 0) {
+    // A dentist invited to the portal is not a laboratory member: send them to their portal.
+    if (await hasDentistAccess(session.id)) redirect("/portal");
+    redirect("/onboarding");
+  }
 
   const active =
     data.memberships.find((m) => m.id === data.profile.active_laboratory_id) ?? data.memberships[0];

@@ -1,5 +1,6 @@
 import "server-only";
 import { withLab } from "@/lib/auth/context";
+import { pendingRequestCount } from "@/lib/data/cases";
 
 export interface DashboardData {
   today: string;
@@ -82,6 +83,7 @@ export async function getDashboard() {
           and archived_at is null and lifecycle = 'active'`;
       myWork = { cases, unassigned: n };
     }
-    return { ...j, trayMap, pipeline, setup, myWork, firstName: ctx.user.fullName.split(" ")[0], isAdmin: ctx.isAdmin, labName: ctx.lab.name, isDemo: ctx.lab.is_demo };
+    const pendingRequests = await pendingRequestCount(tx, ctx.lab.id);
+    return { ...j, trayMap, pipeline, setup, myWork, pendingRequests, firstName: ctx.user.fullName.split(" ")[0], isAdmin: ctx.isAdmin, labName: ctx.lab.name, isDemo: ctx.lab.is_demo };
   });
 }
