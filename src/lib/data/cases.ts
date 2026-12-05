@@ -116,7 +116,12 @@ export async function caseFormOptions(tx: Tx, labId: string, isAdmin: boolean) {
 export async function getNewCaseOptions() {
   return withLab(async (tx, ctx) => {
     const [{ today }] = await tx<{ today: string }[]>`select lab_today(${ctx.lab.id})::text as today`;
-    return { today, currency: ctx.lab.currency, isAdmin: ctx.isAdmin, myTechnicianId: ctx.technicianId, ...(await caseFormOptions(tx, ctx.lab.id, ctx.isAdmin)) };
+    // Open cases, for the "this may be a duplicate" warning (same patient, clinic and category).
+    const openCases = await tx<{ id: string; reference: string; patient_reference: string | null; clinic_id: string; category_id: string }[]>`
+      select c.id, c.reference, p.reference as patient_reference, c.clinic_id, c.category_id
+      from cases c left join patients p on p.id = c.patient_id
+      where c.laboratory_id = ${ctx.lab.id} and c.archived_at is null and c.lifecycle in ('active', 'completed')`;
+    return { today, currency: ctx.lab.currency, isAdmin: ctx.isAdmin, myTechnicianId: ctx.technicianId, openCases, ...(await caseFormOptions(tx, ctx.lab.id, ctx.isAdmin)) };
   });
 }
 
