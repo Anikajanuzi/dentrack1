@@ -16,6 +16,7 @@ You only need **Node.js 20 or newer**. No database to install.
 6. Open **http://localhost:3000** in your browser and sign in:
    - Owner (sees everything): `owner@demo.dentrack.test` / `demo-password`
    - Technician: `tech@demo.dentrack.test` / `demo-password`
+   - Dentist (dentist portal): `dentist@demo.dentrack.test` / `demo-password`
 
 To stop it, click in the terminal and press **Ctrl + C**. Next time you only need step 5.
 Your data is kept in the `.dentrack-data` folder; `npm run reset-demo` wipes it and starts fresh.
@@ -28,8 +29,11 @@ There is no `.html` file to open — it's a web app, so `npm run dev` starts a s
 
 | Area | What it does |
 | --- | --- |
+| **My work (technicians)** | The technician's dashboard opens on their own cases grouped as Overdue / Due today / Due soon / Later / Finished, each with its engraved tray number, instructions and a one-tap button to the next stage (delivery asks for confirmation). A tray-number lookup sits at the top. |
+| **Dentist portal (optional)** | Dentists invited by the laboratory send requests and follow their own cases with a simplified status (Received → In production → Ready → Delivered), expected date and a message thread. They never see prices, technicians, trays, internal notes or other dentists' work. Laboratories that work without it lose nothing: cases are still registered by hand. |
+| **Requests & dentist messages** | Requests inbox (accept pre-fills the normal case form; decline with a reason). Each case has a *Dentist messages* tab (questions that need an answer are flagged until answered) separate from *Internal notes & files* (laboratory only). |
 | **Tray board** | Every tray drawn as a two-compartment steel tray (UPPER / LOWER, engraved number). Search by number, case or patient; filter by status, technician and due date; grid or list; sort by number or urgency. Place, move and release cases; add, label and deactivate trays; per-tray history. |
-| **Cases** | Create, edit, reassign, cancel, archive and restore. Tabs: Overview, Production workflow (animated, time-stamped stages), Cost breakdown, Pricing & invoicing, Notes & files, Activity history. |
+| **Cases** | Quick creation: clinic, patient reference, type of work, due date (one-tap +3/+5/+7/+10/+14 days), tray (suggested free trays) and instructions; every other field under *More details* / *Price*. Duplicate-case warning, recently used categories, double-submit protection. Create, edit, reassign, cancel, archive and restore. Tabs: Overview, Production workflow (animated, time-stamped stages), Cost breakdown, Pricing & invoicing, Notes & files, Activity history. |
 | **Cost breakdown** | Materials (quantity × unit cost, fractional quantities, catalog snapshot), labor (hours × configured hourly cost, or a manual amount), other direct costs. Each section is *Not recorded → In progress → Confirmed* so missing data is never treated as zero. Donut + bar distribution. |
 | **Finance** | Invoices (draft/issued/void), partial payments with allocation, unapplied payments, credit notes, idempotent payment recording, operating expenses. |
 | **Analytics** | Production (occupancy, average production time, completion and on-time rates, workload) and financial (billed sales, recognized revenue, payments, receivables, direct costs, gross profit/contribution, operating profit when calculable), with period/category/clinic/technician filters. |
@@ -112,7 +116,14 @@ Demo accounts (local only): `owner@demo.dentrack.test` (administrator) and `tech
 - **Setup wizard** (`/onboarding`): Welcome (create a real laboratory or open the demo) → laboratory name and currency (time zone detected) → numbered trays (count + first number, live preview, or skip) → ready. The laboratory and its trays are created in one database transaction.
 - **Guided tour**: offered once per laboratory on the dashboard (not if the user already completed it in another laboratory). Six steps for administrators, five for technicians (no finance). Restart or continue any time from the **?** Help button, the account menu or Settings → Appearance.
 - **Getting started** checklist on new laboratories' dashboards (administrators, real laboratories only); hide it and bring it back from Help or Settings.
-- Progress is stored per user and laboratory in `tutorial_progress` (migration 0008). Until that migration is applied, the app keeps progress in the browser instead; `/api/health` shows whether it is applied.
+- Progress is stored per user and laboratory in `tutorial_progress` (migration 0008).
+
+## Dentist portal (migration 0009)
+
+- An administrator opens **Clinics & patients → a clinic → Dentists → Invite to portal** and enters the dentist's email. The dentist signs up with that email (or is linked at once if they already have an account) and lands on `/portal` instead of the laboratory.
+- Dentists are never laboratory members. Every existing RLS policy keeps denying them; they reach data only through `SECURITY DEFINER` functions (`dentist_portal`, `dentist_case`, `submit_case_request`, `post_case_message`, …) that check the case belongs to their own dentist record. Removing access (*Remove portal access*) takes effect on the next request.
+- Requests appear in **Cases → Requests from dentists** (and as a banner on the dashboard). *Accept* opens the normal new-case form pre-filled; the laboratory still chooses tray, technician, stages and price.
+- Without migration 0009 the app works exactly as before; the portal, requests and the *Dentist messages* tab are simply hidden. Until that migration is applied, the app keeps progress in the browser instead; `/api/health` shows whether it is applied.
 
 ## Translations
 
@@ -139,7 +150,7 @@ Vercel runs the website; Supabase provides the database and login. Both have fre
 
 **1. Supabase (database + login)**
 1. Create a project at supabase.com. Save the database password you choose.
-2. Apply the migrations: SQL Editor → paste each file from `supabase/migrations/` in filename order (0001 → 0008) and run it. Or with the Supabase CLI: `supabase link --project-ref <ref>` then `supabase db push`. **Do not** run `supabase/local/auth_shim.sql` (it is only for the built-in local database).
+2. Apply the migrations: SQL Editor → paste each file from `supabase/migrations/` in filename order (0001 → 0009) and run it. **Already running DENTRACK?** Only run the files you have not run yet (for this release: `20261205000009_dentist_portal.sql`). It only adds tables and functions and is safe to run twice; `/api/health` shows whether it is applied. Or with the Supabase CLI: `supabase link --project-ref <ref>` then `supabase db push`. **Do not** run `supabase/local/auth_shim.sql` (it is only for the built-in local database).
 3. Note these values:
    - Project Settings → Database → Connection string → **Transaction pooler** (port 6543) → `DATABASE_URL`
    - Project Settings → API → Project URL → `NEXT_PUBLIC_SUPABASE_URL`
@@ -178,3 +189,4 @@ The app has no other services: files attached to cases are stored in PostgreSQL 
 - Invoices are printable pages (browser print to PDF); there is no PDF generator or e-invoicing integration.
 - Overhead allocation to cases is intentionally not implemented; it would need an explicit, configurable method.
 - The local auth mode is for development and CI. Use Supabase Auth in production.
+- Dentists see updates when they open the portal (unread counts, open questions); there is no email or push notification to dentists yet. Case files are not shared with dentists.
