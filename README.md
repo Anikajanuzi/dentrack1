@@ -8,6 +8,8 @@ No QR codes, NFC or sensors: the engraved tray number is the only identifier.
 
 You only need **Node.js 20 or newer**. No database to install.
 
+**Windows shortcut:** double-click **`start-dentrack.cmd`** in the project folder. It installs everything the first time, starts DENTRACK and opens http://localhost:3000. Keep its window open while you work; close it to stop.
+
 1. Unzip the folder somewhere easy, e.g. `Documents/dentrack`.
 2. Open **VS Code** → **File → Open Folder…** → choose the `dentrack` folder.
 3. Open the terminal inside VS Code: **Terminal → New Terminal**.
