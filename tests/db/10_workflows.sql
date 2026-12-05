@@ -84,7 +84,7 @@ select test.throws(format('select assign_tray(%L, %L)', test.id('trayB2'), test.
 select test.throws(format('select create_case(%L, %L::jsonb)', test.id('lab'),
   jsonb_build_object('patient_reference','X','clinic_id',test.id('clinic'),'category_id',test.id('zirc'),'received_date','2026-10-05','due_date','2026-10-01')), 'before the date received');
 select test.throws(format('select create_case(%L, %L::jsonb)', test.id('lab'),
-  jsonb_build_object('patient_reference','X','clinic_id',test.id('clinic'),'category_id',test.id('svc'),'due_date','2026-12-01')), 'Category not found');
+  jsonb_build_object('patient_reference','X','clinic_id',test.id('clinic'),'category_id',test.id('svc'),'due_date',(current_date + 30)::text)), 'Category not found');
 
 -- ── Technician permissions & data minimization ──────────────
 :as_tech
@@ -96,12 +96,12 @@ select test.eq((select count(*) from case_material_costs)::int, 0, 'technician w
 select test.throws(format('select financial_analytics(%L, %L, %L)', test.id('lab'), '2026-01-01', '2026-12-31'), 'Administrator permission');
 select test.throws(format('select add_material_cost(%L, %L, null, null, 1, null)', test.id('case1'), test.id('mat')), 'Cost recording permission');
 select test.throws(format('select create_case(%L, %L::jsonb)', test.id('lab'),
-  jsonb_build_object('patient_reference','P-9','clinic_id',test.id('clinic'),'category_id',test.id('zirc'),'due_date','2026-12-01','selling_price',50)), 'Only administrators can set prices');
+  jsonb_build_object('patient_reference','P-9','clinic_id',test.id('clinic'),'category_id',test.id('zirc'),'due_date',(current_date + 30)::text,'selling_price',50)), 'Only administrators can set prices');
 update case_financials set selling_price = 1 where case_id = test.id('case1'); -- silently matches 0 rows under RLS
 select test.throws(format('select move_case_stage(%L, (select id from production_stages where laboratory_id = %L and name = %L))',
   test.id('case2'), test.id('lab'), 'In Production'), 'assigned technician');
 select move_case_stage(test.id('case1'), (select id from production_stages where laboratory_id = test.id('lab') and name = 'In Production'), 'Started milling');
-select test.throws(format('select update_case(%L, %L::jsonb)', test.id('case1'), '{"due_date":"2026-12-31"}'), 'only edit notes');
+select test.throws(format('select update_case(%L, %L::jsonb)', test.id('case1'), '{"due_date":"2099-12-31"}'), 'only edit notes');
 select update_case(test.id('case1'), '{"shade":"A2"}');
 select test.throws('update laboratory_memberships set role = ''admin'' where user_id = test.uid(''tech'')', 'Only administrators');
 reset role;
@@ -166,7 +166,9 @@ select test.throws(format('select set_tray_active(%L, false)', test.id('tray1'))
 
 -- ── Delivery, invoicing, payments ───────────────────────────
 select move_case_stage(test.id('case1'), (select id from production_stages where laboratory_id = test.id('lab') and system_key = 'delivered'));
-update cases set delivered_at = '2026-10-12 10:00+02' where id = test.id('case1'); -- pin date for analytics
+reset role;
+update cases set delivered_at = '2026-10-12 10:00+02' where id = test.id('case1'); -- pin date for analytics (as owner: direct writes to cases are blocked for app roles)
+:as_admin
 insert into test.ids values ('inv', create_invoice(test.id('lab'), test.id('clinic'), array[test.id('case1')], '[]', true, '2026-10-12', '2026-11-12'));
 select test.eq((select total from invoice_balances where invoice_id = test.id('inv')), 110.00::numeric, 'invoice uses net price 120 − 10');
 select test.throws(format('select create_invoice(%L, %L, array[%L]::uuid[], %L, true)', test.id('lab'), test.id('clinic'), test.id('case1'), '[]'), 'already invoiced');
@@ -198,6 +200,12 @@ select test.eq((select payment_status from invoice_balances where invoice_id = t
 select test.throws(format('select allocate_payment(%L, %L, 30)', test.id('pay2'), test.id('inv')), 'unapplied');
 
 -- ── Financial analytics ─────────────────────────────────────
+-- Pin cost dates into the October test period (they default to today's date).
+reset role;
+update case_material_costs set recorded_on = '2026-10-10' where case_id = test.id('case1');
+update case_labor_entries set work_date = '2026-10-10' where case_id = test.id('case1');
+update case_other_direct_costs set cost_date = '2026-10-10' where case_id = test.id('case1');
+:as_admin
 select set_cost_section_confirmed(test.id('case1'), 'materials', true);
 select set_cost_section_confirmed(test.id('case1'), 'labor', true);
 insert into operating_expenses (laboratory_id, category, description, amount, expense_date) values (test.id('lab'), 'rent', 'October rent', 40.00, '2026-10-01');
