@@ -17,6 +17,24 @@ export interface DashboardData {
   finance?: { period_start: string; billed_sales: string; payments_received: string; outstanding_receivables: string; currency: string };
 }
 
+/** A case on the signed-in technician's own list, with the next stage it can move to. */
+export interface MyCase {
+  id: string;
+  reference: string;
+  lifecycle: "active" | "completed";
+  priority: "low" | "normal" | "high" | "urgent";
+  due_date: string;
+  stage: string;
+  category: string;
+  service: string | null;
+  clinic: string;
+  tray_number: number | null;
+  notes: string | null;
+  next_stage_id: string | null;
+  next_stage_name: string | null;
+  next_stage_key: string | null;
+}
+
 export async function getDashboard() {
   return withLab(async (tx, ctx) => {
     const [{ j }] = await tx<{ j: DashboardData }[]>`select dashboard_overview(${ctx.lab.id}) as j`;
@@ -38,6 +56,32 @@ export async function getDashboard() {
                exists (select 1 from cases where laboratory_id = ${ctx.lab.id}) as cases`;
       setup = r;
     }
-    return { ...j, trayMap, pipeline, setup, firstName: ctx.user.fullName.split(" ")[0], isAdmin: ctx.isAdmin, labName: ctx.lab.name, isDemo: ctx.lab.is_demo };
+    // "My work": the signed-in person's own cases (technicians, and administrators who also work at the bench).
+    let myWork: { cases: MyCase[]; unassigned: number } | null = null;
+    if (ctx.technicianId) {
+      const cases = await tx<MyCase[]>`
+        select c.id, c.reference, c.lifecycle::text as lifecycle, c.priority, c.due_date::text as due_date, s.name as stage,
+               cat.name as category, sv.name as service, cl.name as clinic, tr.number as tray_number, c.notes,
+               nx.id as next_stage_id, nx.name as next_stage_name, nx.system_key::text as next_stage_key
+        from cases c
+        join production_stages s on s.id = c.stage_id
+        join prosthetic_categories cat on cat.id = c.category_id
+        left join services sv on sv.id = c.service_id
+        join clinics cl on cl.id = c.clinic_id
+        left join tray_assignments a on a.case_id = c.id and a.released_at is null
+        left join trays tr on tr.id = a.tray_id
+        left join lateral (
+          select n.id, n.name, n.system_key from production_stages n
+          where n.laboratory_id = c.laboratory_id and n.position > s.position order by n.position limit 1) nx on true
+        where c.laboratory_id = ${ctx.lab.id} and c.technician_id = ${ctx.technicianId}
+          and c.archived_at is null and c.lifecycle in ('active', 'completed')
+        order by (c.lifecycle <> 'active'), c.due_date, c.priority desc, c.reference
+        limit 100`;
+      const [{ n }] = await tx<{ n: number }[]>`
+        select count(*)::int as n from cases where laboratory_id = ${ctx.lab.id} and technician_id is null
+          and archived_at is null and lifecycle = 'active'`;
+      myWork = { cases, unassigned: n };
+    }
+    return { ...j, trayMap, pipeline, setup, myWork, firstName: ctx.user.fullName.split(" ")[0], isAdmin: ctx.isAdmin, labName: ctx.lab.name, isDemo: ctx.lab.is_demo };
   });
 }
