@@ -221,7 +221,7 @@ export function CaseForm({ o, presetTray }: { o: Options; presetTray?: string })
             {dueShortcuts.map((d, i) => (
               <Chip key={d} active={dueDate === d} onClick={() => setValue("due_date", d, { shouldValidate: true })} label={`${[3, 5, 7, 10, 14][i]} ${t("days")}: ${fmt.day(d, "EEEE d MMM")}`}>
                 <span className="tabular">+{[3, 5, 7, 10, 14][i]}</span>
-                <span className="text-[12px] opacity-80">{fmt.day(d, "EEE d MMM")}</span>
+                <span className="text-[12px]">{fmt.day(d, "EEE d MMM")}</span>
               </Chip>
             ))}
           </div>
