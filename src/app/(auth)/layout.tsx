@@ -11,7 +11,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       <section className="dot-grid relative hidden overflow-hidden bg-gradient-to-br from-[#0b1727] via-navy to-deep text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
         <div className="pointer-events-none absolute -right-40 -top-40 size-[34rem] rounded-full bg-teal/20 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-48 -left-32 size-[30rem] rounded-full bg-[#3b5ea8]/25 blur-3xl" aria-hidden />
-        <Link href="/login" className="relative flex items-center gap-3" aria-label="DENTRACK">
+        <Link href="/" className="relative flex items-center gap-3" aria-label="DENTRACK">
           <BrandMark className="size-10" />
           <span className="font-display text-xl font-bold tracking-[0.14em]">DENTRACK</span>
         </Link>

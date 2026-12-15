@@ -8,10 +8,13 @@ import { blockingIssues, checkConfig, setupPageHtml } from "@/lib/config-check";
  * still re-verifies the session, and the database enforces permissions with RLS.
  */
 const PUBLIC = ["/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/api/health"];
+// The public website (src/app/(site)). Exact addresses only, so no application page can become
+// reachable through them; these pages show marketing content and never read laboratory data.
+const SITE = new Set(["/", "/features", "/how-it-works", "/for-laboratories", "/for-technicians", "/about", "/contact", "/robots.txt", "/sitemap.xml"]);
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const isPublic = PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const isPublic = SITE.has(pathname) || PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   // Missing or wrong deployment settings: explain what to fix instead of failing with a bare 500.
   const problems = blockingIssues(checkConfig());

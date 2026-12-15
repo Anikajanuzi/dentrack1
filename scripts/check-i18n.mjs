@@ -7,6 +7,10 @@ const root = path.resolve("src");
 const files = [];
 const walk = (d) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) files.push(p); } };
 walk(root);
+// The public website keeps its own English and Albanian text side by side in one file, whose
+// Albanian half TypeScript requires to have the same shape as the English one. Not app strings.
+const OWN_TRANSLATIONS = new Set([path.join(root, "components", "site", "copy.ts")]);
+files.splice(0, files.length, ...files.filter((f) => !OWN_TRANSLATIONS.has(f)));
 
 const used = new Map();
 const PROPS = new Set(["label", "title", "description", "hint", "heading", "searchPlaceholder", "emptyTitle", "emptyDescription", "sub", "confirmLabel", "body", "k"]);
