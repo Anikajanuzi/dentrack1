@@ -7,12 +7,16 @@ import { fromZod, type ActionResult } from "./result";
 import { caseSchema, date, type CaseInput } from "@/lib/validation/case";
 
 const uuid = z.string().uuid();
-export async function createCaseAction(input: CaseInput): Promise<ActionResult<string>> {
+export async function createCaseAction(input: CaseInput, requestId?: string): Promise<ActionResult<string>> {
   const p = caseSchema.safeParse(input);
   if (!p.success) return fromZod(p.error);
+  if (requestId !== undefined && !uuid.safeParse(requestId).success) return { ok: false, error: "Request not found" };
   const payload = Object.fromEntries(Object.entries(p.data).filter(([, v]) => v !== undefined && v !== ""));
   const r = await run(async (tx, ctx) => {
-    const [row] = await tx<{ id: string }[]>`select create_case(${ctx.lab.id}, ${tx.json(payload)}) as id`;
+    // From a dentist's request: the same create_case() runs inside accept_case_request(), which links the two.
+    const [row] = requestId
+      ? await tx<{ id: string }[]>`select accept_case_request(${requestId}, ${tx.json(payload)}) as id`
+      : await tx<{ id: string }[]>`select create_case(${ctx.lab.id}, ${tx.json(payload)}) as id`;
     return row.id;
   });
   if (r.ok && r.data) redirect(`/cases/${r.data}?created=1`);
@@ -94,4 +98,26 @@ export async function deleteFileAction(fileId: string): Promise<ActionResult> {
 
 export async function assignCaseTrayAction(caseId: string, trayId: string): Promise<ActionResult> {
   return run((tx) => tx`select assign_tray(${trayId}, ${caseId})`.then(() => undefined), { message: "Case placed in tray" });
+}
+
+const visibility = z.enum(["shared", "internal"]);
+const messageKind = z.enum(["message", "question", "due_date_change"]);
+
+/** Post on a case's conversation. "shared" is visible to the case's dentist in the portal; "internal" never is. */
+export async function postCaseMessageAction(caseId: string, body: string, vis: "shared" | "internal", kind: "message" | "question" = "message"): Promise<ActionResult> {
+  if (!uuid.safeParse(caseId).success) return { ok: false, error: "Case not found" };
+  const b = z.string().trim().min(1, "Write a message").max(4000).safeParse(body);
+  if (!b.success) return { ok: false, error: b.error.issues[0].message };
+  if (!visibility.safeParse(vis).success || !messageKind.safeParse(kind).success) return { ok: false, error: "Choose who can see this message" };
+  return run((tx) => tx`select post_case_message(${caseId}, ${b.data}, ${vis}, ${kind})`.then(() => undefined), { message: "Message sent" });
+}
+
+export async function markCaseMessagesReadAction(caseId: string): Promise<ActionResult> {
+  if (!uuid.safeParse(caseId).success) return { ok: false, error: "Case not found" };
+  return run((tx) => tx`select mark_case_messages_read(${caseId})`.then(() => undefined));
+}
+
+export async function declineRequestAction(requestId: string, reason: string): Promise<ActionResult> {
+  if (!uuid.safeParse(requestId).success) return { ok: false, error: "Request not found" };
+  return run((tx) => tx`select decline_case_request(${requestId}, ${reason})`.then(() => undefined), { message: "Request declined" });
 }

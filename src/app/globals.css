@@ -35,17 +35,17 @@
   --shade-d3: #d4bc98;
   --text: #0f1b2b;
   --text-2: #334155;
-  --muted: #64748b;
-  --primary: #0f8f89;
-  --primary-hover: #0c7a75;
+  --muted: #5f6e84;       /* ≥4.5:1 on bg, surface-2 and white (WCAG AA) */
+  --primary: #0c7570;     /* white text 5.5:1; was #0f8f89 (3.95:1) */
+  --primary-hover: #0a625e;
   --primary-fg: #ffffff;
   --accent: #ddf5f5;
   --accent-fg: #0c5f5b;
   --ring: #19b6ae;
 
-  --ok: #059669;       /* available / completed */
+  --ok: #047a56;       /* available / completed */
   --ok-soft: #d1fae5;
-  --occupied: #0f8f89;
+  --occupied: #0c7570;
   --occupied-soft: #ccf2ef;
   --warn: #b45309;     /* due soon */
   --warn-soft: #fef3c7;
@@ -53,7 +53,7 @@
   --danger-soft: #fbe4e2;
   --neutral: #64748b;  /* archived */
   --neutral-soft: #e2e8f0;
-  --info: #2563eb;
+  --info: #235edf;
   --info-soft: #dbeafe;
 
   /* Categorical chart palette — validated (lightness, chroma, CVD ΔE ≥ 11) against #ffffff */

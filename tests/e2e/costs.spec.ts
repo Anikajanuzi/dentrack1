@@ -8,7 +8,9 @@ test("cost breakdown records materials, labor and other costs and totals them ex
   await page.getByLabel("Dental clinic").selectOption({ index: 1 });
   await page.getByLabel("Patient reference").fill(`P-${ref}`);
   await page.getByLabel("Prosthetic category").selectOption({ label: "Zirconia crowns" });
+  await page.getByRole("button", { name: /^More details/ }).click(); // optional fields are folded away
   await page.getByLabel("Case reference").fill(ref);
+  await page.getByRole("button", { name: /^Price/ }).click();
   await page.getByLabel(/Selling price/).fill("120.00");
   await page.getByLabel(/Discount/).fill("10");
   await page.getByRole("button", { name: "Create case" }).click();

@@ -86,8 +86,20 @@ if (process.env.DATABASE_URL || fileEnv.DATABASE_URL) {
     await sql.end();
   }
 
+  {
+    // Databases created before the dentist portal existed get its demo login too.
+    const { default: postgres } = await import("postgres");
+    const { seedDemoDentist } = await import("./seed-local.mjs");
+    const sql = postgres(url, { max: 1, prepare: false });
+    try {
+      const [l] = await sql`select l.id from laboratories l join laboratory_memberships m on m.laboratory_id = l.id
+                            join auth.users u on u.id = m.user_id where u.email = 'owner@demo.dentrack.test' and l.is_demo limit 1`;
+      if (l) await seedDemoDentist(sql, l.id);
+    } finally { await sql.end(); }
+  }
+
   console.log("\n  ✓ Database ready. Sign in with  owner@demo.dentrack.test  /  demo-password");
-  console.log("    (technician account: tech@demo.dentrack.test / demo-password)\n");
+  console.log("    (technician: tech@demo.dentrack.test · dentist portal: dentist@demo.dentrack.test · same password)\n");
 
   const child = runNext({
     DATABASE_URL: url,

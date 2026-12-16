@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ClipboardList } from "lucide-react";
+import { Inbox, ClipboardList } from "lucide-react";
 import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -26,6 +26,11 @@ export default async function CasesPage({ searchParams }: { searchParams: SP }) 
         description="Every prosthetic case in the laboratory. Delivered and cancelled cases move to the archive when you archive them."
         actions={<Link href="/cases/new" className={buttonVariants()}><Plus /> {t("New case")}</Link>}
       />
+      {data.pendingRequests > 0 && (
+        <Link href="/cases/requests" className="mb-4 flex items-center gap-2 rounded-xl border border-info/30 bg-info-soft px-4 py-3 text-[14px] font-medium text-info hover:brightness-95">
+          <Inbox className="size-4" aria-hidden /> {t("{n} new requests from dentists are waiting", { n: data.pendingRequests })} →
+        </Link>
+      )}
       <Suspense>
         <CaseTable {...data} options={data.options} />
       </Suspense>

@@ -31,6 +31,8 @@ import { costBreakdown } from "@/lib/finance";
 import { urgencyOf } from "@/lib/dates";
 import { cn, trayCode } from "@/lib/utils";
 import { TrayVisual } from "@/components/trays/tray-visual";
+import { CaseMessagesTab } from "./case-messages";
+import { Lock } from "lucide-react";
 
 export function CaseDetail({ data }: { data: CaseData }) {
   const { t } = useI18n();
@@ -41,7 +43,8 @@ export function CaseDetail({ data }: { data: CaseData }) {
     { value: "workflow", label: "Production workflow" },
     ...(perms.canManageCosts ? [{ value: "costs", label: "Cost breakdown" }] : []),
     ...(perms.isAdmin ? [{ value: "pricing", label: "Pricing & invoicing" }] : []),
-    { value: "notes", label: "Notes & files", badge: data.notes.length + data.files.length ? <span className="rounded-full bg-surface-2 px-1.5 text-[11px] tabular text-muted">{data.notes.length + data.files.length}</span> : undefined },
+    ...(data.messaging && data.c.dentist_id ? [{ value: "messages", label: "Dentist messages", badge: data.messaging.unread ? <span className="rounded-full bg-warn px-1.5 text-[11px] font-semibold tabular text-white" aria-label={t("{n} unread", { n: data.messaging.unread })}>{data.messaging.unread}</span> : undefined }] : []),
+    { value: "notes", label: "Internal notes & files", badge: data.notes.length + data.files.length ? <span className="rounded-full bg-surface-2 px-1.5 text-[11px] tabular text-muted">{data.notes.length + data.files.length}</span> : undefined },
     { value: "activity", label: "Activity history" },
   ];
   const initial = sp.get("tab");
@@ -60,6 +63,7 @@ export function CaseDetail({ data }: { data: CaseData }) {
           <TabsContent value="workflow"><WorkflowTab data={data} /></TabsContent>
           {perms.canManageCosts && <TabsContent value="costs"><CostBreakdownTab data={data} /></TabsContent>}
           {perms.isAdmin && <TabsContent value="pricing"><PricingTab data={data} /></TabsContent>}
+          {data.messaging && data.c.dentist_id && <TabsContent value="messages"><CaseMessagesTab data={data} /></TabsContent>}
           <TabsContent value="notes"><NotesFilesTab data={data} /></TabsContent>
           <TabsContent value="activity"><ActivityTab data={data} /></TabsContent>
         </div>
@@ -350,6 +354,21 @@ function OverviewTab({ data }: { data: CaseData }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
       <div className="flex flex-col gap-5">
+        {(c.notes || data.notes.length > 0) && (
+          <Card className="border-l-4 border-l-primary p-5">
+            <h2 className="mb-2 flex items-center gap-2 text-[15px] font-semibold"><FileText className="size-4 text-primary" aria-hidden /> {t("Instructions")}</h2>
+            {c.notes
+              ? <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-ink">{c.notes}</p>
+              : <p className="text-[13px] text-muted">{t("No instructions were entered with this case.")}</p>}
+            {data.notes[0] && (
+              <div className="mt-3 border-t border-line pt-3">
+                <p className="text-xs text-muted">{t("Latest note")} · {data.notes[0].author ?? t("Someone")} · <RelativeTime ts={data.notes[0].created_at} /></p>
+                <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[13.5px] text-ink-2">{data.notes[0].body}</p>
+                {data.notes.length > 1 && <p className="mt-1 text-xs text-muted">{t("{n} more in Internal notes & files", { n: data.notes.length - 1 })}</p>}
+              </div>
+            )}
+          </Card>
+        )}
         <Card className="p-5">
           <h2 className="mb-4 text-[15px] font-semibold">{t("Case details")}</h2>
           <DL items={[
@@ -374,12 +393,6 @@ function OverviewTab({ data }: { data: CaseData }) {
             ["Delivered", c.delivered_at ? fmt.dateTime(c.delivered_at, data.timezone) : null],
           ]} />
         </Card>
-        {c.notes && (
-          <Card className="p-5">
-            <h2 className="mb-2 text-[15px] font-semibold">{t("Case notes")}</h2>
-            <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-ink-2">{c.notes}</p>
-          </Card>
-        )}
       </div>
       <div className="flex flex-col gap-5">
         <Card className="p-5">
@@ -629,7 +642,7 @@ function NotesFilesTab({ data }: { data: CaseData }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
       <Card className="p-5">
-        <h2 className="text-[15px] font-semibold">{t("Notes")}</h2>
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">{t("Internal notes")} <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted"><Lock className="size-3" aria-hidden /> {t("Laboratory only")}</span></h2>
         <form onSubmit={addNote} className="mt-3">
           <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={t("Add a note for the team…")} rows={3} aria-label={t("New note")} maxLength={4000} />
           <div className="mt-2 flex justify-end"><Button type="submit" size="sm" loading={busy} disabled={!body.trim()}>{t("Add note")}</Button></div>

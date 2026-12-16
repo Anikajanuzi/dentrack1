@@ -10,6 +10,7 @@ test("case lifecycle: create in a tray → complete (tray stays occupied) → co
   await page.getByLabel("Dental clinic").selectOption({ index: 1 });
   await page.getByLabel("Patient reference").fill(`P-${ref}`);
   await page.getByLabel("Prosthetic category").selectOption({ label: "Zirconia crowns" });
+  await page.getByRole("button", { name: /^More details/ }).click(); // optional fields are folded away
   await page.getByLabel("Case reference").fill(ref);
   const traySelect = page.getByLabel("Tray", { exact: true });
   const trayLabel = (await traySelect.locator("option").nth(1).textContent())!.trim();

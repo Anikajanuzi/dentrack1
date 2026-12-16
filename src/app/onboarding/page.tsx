@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { hasDentistAccess } from "@/lib/data/portal";
 import { getSessionUser } from "@/lib/auth/session";
 import { ensureProfile } from "@/lib/auth/profile";
 import { asUser } from "@/lib/db";
@@ -24,6 +25,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const labs = await asUser(user.id, (tx) => tx<{ is_demo: boolean }[]>`select l.is_demo from laboratory_memberships m join laboratories l on l.id = m.laboratory_id where m.user_id = ${user.id} and m.is_active`);
   if (labs.length > 0 && !sp.add) redirect("/dashboard");
+  if (labs.length === 0 && !sp.add && (await hasDentistAccess(user.id))) redirect("/portal");
   return (
     <div className="relative flex min-h-dvh justify-center px-4 pb-16 pt-20 sm:items-center sm:px-5">
       <div className="absolute left-4 top-5 flex items-center gap-2 sm:left-5">

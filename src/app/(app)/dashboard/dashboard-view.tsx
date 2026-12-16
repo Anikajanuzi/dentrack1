@@ -21,6 +21,7 @@ import { useI18n } from "@/components/i18n-provider";
 import { cn, trayCode } from "@/lib/utils";
 import { urgencyOf } from "@/lib/dates";
 import { toChartNumber } from "@/lib/finance";
+import { MyWork } from "@/components/dashboard/my-work";
 
 type Data = Awaited<ReturnType<typeof getDashboard>>;
 
@@ -65,8 +66,21 @@ export function DashboardView({ d, denied }: { d: Data; denied?: boolean }) {
 
   return (
     <motion.div variants={container} initial="hidden" animate="show" className="flex flex-col gap-6">
-      {/* Hero */}
-      <motion.section variants={rise} className="dot-grid relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1727] via-navy to-deep p-6 text-white shadow-float sm:p-8">
+      {!d.isAdmin && (
+        <motion.header variants={rise} className="flex flex-col gap-1">
+          <span className="text-[13px] font-medium text-muted">{fmt.day(d.today, "EEEE, d MMMM")}</span>
+          <h1 className="font-display text-[1.9rem] font-bold leading-tight tracking-[-0.03em]">{t(hello)}, {d.firstName}</h1>
+        </motion.header>
+      )}
+      {d.myWork && !d.isAdmin && (
+        <motion.div variants={rise}>
+          <MyWork cases={d.myWork.cases} unassigned={d.myWork.unassigned} today={d.today} dueSoonDays={d.due_soon_days} />
+        </motion.div>
+      )}
+      {!d.isAdmin && <motion.h2 variants={rise} className="mt-2 font-display text-xl font-bold tracking-[-0.02em]">{t("Laboratory overview")}</motion.h2>}
+
+      {/* Hero (administrators) */}
+      {d.isAdmin && <motion.section variants={rise} className="dot-grid relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1727] via-navy to-deep p-6 text-white shadow-float sm:p-8">
         <div className="pointer-events-none absolute -right-24 -top-28 size-[26rem] rounded-full bg-teal/25 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-32 left-1/3 size-[22rem] rounded-full bg-[#3b5ea8]/25 blur-3xl" aria-hidden />
         <div className="relative grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:items-center">
@@ -109,8 +123,20 @@ export function DashboardView({ d, denied }: { d: Data; denied?: boolean }) {
           </div>
         </div>
         <ShadeStrip className="relative mt-7 max-w-xs opacity-80" />
-      </motion.section>
+      </motion.section>}
+      {d.myWork && d.isAdmin && d.myWork.cases.length > 0 && (
+        <motion.div variants={rise}>
+          <MyWork cases={d.myWork.cases} unassigned={d.myWork.unassigned} today={d.today} dueSoonDays={d.due_soon_days} compact />
+        </motion.div>
+      )}
 
+      {d.pendingRequests > 0 && (
+        <motion.div variants={rise}>
+          <Link href="/cases/requests" className="flex items-center gap-2 rounded-xl border border-info/30 bg-info-soft px-4 py-3 text-[14px] font-medium text-info hover:brightness-95">
+            <FolderPlus className="size-4" aria-hidden /> {t("{n} new requests from dentists are waiting", { n: d.pendingRequests })} →
+          </Link>
+        </motion.div>
+      )}
       {/* Key figures */}
       {d.setup && <motion.div variants={rise}><GettingStarted setup={d.setup} /></motion.div>}
       <motion.div variants={rise} data-tour="dashboard-stats" className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
